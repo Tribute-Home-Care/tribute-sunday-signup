@@ -1,0 +1,316 @@
+<meta charset="utf-8">
+<title>Tribute Sunday Sign-Up</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --canvas:#FAF8F4; --surface:#FFFFFF; --line:#EAE6DF; --line-soft:#F1EEE8;
+    --ink:#1C1A17; --muted:#8C857B; --muted-soft:#B7B0A6;
+    --orange:#FF5A1F; --orange-dark:#E25309; --orange-soft:#FBEADF; --orange-fg:#C2410C;
+    --teal-soft:#E2F2EC; --teal-fg:#0F6E56;
+    --amber-soft:#F8EEDB; --amber-fg:#92580B;
+    --danger-soft:#F8E5E2; --danger-fg:#A4271E;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;font-family:'Inter',sans-serif;background:var(--canvas);color:var(--ink);letter-spacing:-0.005em;}
+  .wrap{max-width:640px;margin:0 auto;padding:24px 16px 80px;}
+  header{text-align:center;margin-bottom:22px;}
+  header h1{font-size:22px;font-weight:800;letter-spacing:-0.02em;margin:0 0 6px;}
+  header h1 .dot{color:var(--orange);}
+  header p{color:var(--muted);font-size:14px;margin:0;line-height:1.5;}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:20px;box-shadow:0 1px 2px rgba(28,26,23,.03);margin-bottom:16px;}
+  label{display:block;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:6px;}
+  input[type=tel],input[type=password]{width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:12px;font-size:16px;font-family:inherit;outline:none;background:var(--canvas);}
+  input[type=tel]:focus,input[type=password]:focus{border-color:var(--orange);}
+  .btn{display:inline-block;padding:12px 20px;border-radius:12px;font-size:14px;font-weight:600;border:none;cursor:pointer;font-family:inherit;transition:opacity .15s;}
+  .btn:active{opacity:.85;}
+  .btn-primary{background:var(--orange);color:#fff;width:100%;margin-top:12px;}
+  .btn-secondary{background:transparent;border:1px solid var(--line);color:var(--muted);}
+  .btn:disabled{opacity:.5;cursor:not-allowed;}
+  .row{display:flex;gap:8px;}
+  .muted{color:var(--muted);font-size:13px;}
+  .pill{display:inline-block;border-radius:999px;padding:2px 10px;font-size:11px;font-weight:600;}
+  .pill-teal{background:var(--teal-soft);color:var(--teal-fg);}
+  .pill-amber{background:var(--amber-soft);color:var(--amber-fg);}
+  .pill-danger{background:var(--danger-soft);color:var(--danger-fg);}
+  .month-label{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.12em;color:var(--muted);margin:18px 0 8px;}
+  .sunday-row{display:flex;align-items:center;justify-content:space-between;padding:12px 4px;border-bottom:1px solid var(--line-soft);gap:10px;}
+  .sunday-row:last-child{border-bottom:none;}
+  .sunday-row label.date-label{display:flex;align-items:center;gap:12px;font-size:14px;font-weight:500;flex:1;margin:0;text-transform:none;letter-spacing:0;color:var(--ink);cursor:pointer;}
+  .sunday-row input[type=checkbox]{width:22px;height:22px;accent-color:var(--orange);flex-shrink:0;}
+  .sunday-row.locked label.date-label{color:var(--muted-soft);}
+  .count-badge{font-family:ui-monospace,monospace;font-size:11px;color:var(--muted-soft);}
+  .footer-link{text-align:center;margin-top:28px;}
+  .footer-link a{color:var(--muted-soft);font-size:12px;text-decoration:none;}
+  .save-bar{position:sticky;bottom:0;background:linear-gradient(to top,var(--canvas) 60%,transparent);padding:16px 0 4px;}
+  .msg{font-size:13px;border-radius:10px;padding:10px 12px;margin-bottom:14px;}
+  .msg-error{background:var(--danger-soft);color:var(--danger-fg);}
+  .msg-ok{background:var(--teal-soft);color:var(--teal-fg);}
+  table{width:100%;border-collapse:collapse;font-size:13px;}
+  th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line-soft);}
+  th{color:var(--muted);font-weight:600;text-transform:uppercase;font-size:11px;letter-spacing:.06em;}
+  .hidden{display:none !important;}
+  select{padding:8px 10px;border:1px solid var(--line);border-radius:10px;font-family:inherit;font-size:13px;background:var(--surface);}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Tribute Sunday Sign-Up<span class="dot">.</span></h1>
+    <p>We're short on Sunday coverage — pick every Sunday you're willing to work this year. You can update your picks anytime.</p>
+  </header>
+
+  <div id="view-phone" class="card">
+    <label for="phone">Your phone number</label>
+    <input id="phone" type="tel" inputmode="tel" placeholder="(555) 555-5555" autocomplete="tel">
+    <button class="btn btn-primary" id="btn-lookup">Continue</button>
+    <div id="phone-msg"></div>
+  </div>
+
+  <div id="view-confirm" class="card hidden">
+    <p id="confirm-text" style="font-size:15px;margin:0 0 14px;"></p>
+    <div class="row">
+      <button class="btn btn-primary" id="btn-confirm-yes" style="margin-top:0;">Yes, that's me</button>
+      <button class="btn btn-secondary" id="btn-confirm-no">Not me</button>
+    </div>
+  </div>
+
+  <div id="view-grid" class="hidden">
+    <div class="card" style="display:flex;justify-content:space-between;align-items:center;">
+      <div>
+        <div style="font-weight:700;font-size:15px;" id="cg-name"></div>
+        <div class="muted" id="cg-market"></div>
+      </div>
+      <div class="pill pill-teal" id="cg-count">0 picked</div>
+    </div>
+    <div class="card" id="grid-container"></div>
+    <div class="save-bar">
+      <button class="btn btn-primary" id="btn-save">Save my Sundays</button>
+      <div id="save-msg"></div>
+    </div>
+  </div>
+
+  <div class="footer-link"><a href="#" id="link-admin">Scheduler view</a></div>
+
+  <div id="view-admin-gate" class="card hidden">
+    <label for="admin-pw">Scheduler password</label>
+    <input id="admin-pw" type="password">
+    <button class="btn btn-primary" id="btn-admin-go">View roster</button>
+    <div id="admin-msg"></div>
+  </div>
+
+  <div id="view-admin" class="hidden">
+    <div class="card" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+      <select id="admin-market-filter"><option value="">All markets</option></select>
+      <button class="btn btn-secondary" id="btn-export-csv">Export CSV</button>
+      <span class="muted" id="admin-generated"></span>
+    </div>
+    <div class="card"><table id="admin-table"><thead><tr><th>Sunday</th><th>Signed up</th><th>Caregivers</th></tr></thead><tbody></tbody></table></div>
+  </div>
+</div>
+
+<script>window.SUNDAY_API_BASE = 'https://tribute-sunday-signup.azurewebsites.net/api';</script>
+<script>
+(function(){
+  const API_BASE = window.SUNDAY_API_BASE || '/api';
+  const YEAR = new Date().getFullYear();
+
+  const $ = (id) => document.getElementById(id);
+  const show = (id) => $(id).classList.remove('hidden');
+  const hide = (id) => $(id).classList.add('hidden');
+
+  function fmtDate(iso){
+    const d = new Date(iso + 'T00:00:00Z');
+    return d.toLocaleDateString('en-US', { weekday:'short', month:'short', day:'numeric', timeZone:'UTC' });
+  }
+  function monthOf(iso){
+    const d = new Date(iso + 'T00:00:00Z');
+    return d.toLocaleDateString('en-US', { month:'long', year:'numeric', timeZone:'UTC' });
+  }
+
+  let caregiver = null; // {id, name, market}
+  let sundaysMeta = [];  // [{date,isPast,locked,count}]
+  let mySelected = new Set();
+
+  async function api(action, opts){
+    opts = opts || {};
+    const url = new URL(API_BASE + '/sundaySignup', window.location.origin);
+    if (action) url.searchParams.set('action', action);
+    for (const k in (opts.params || {})) url.searchParams.set(k, opts.params[k]);
+    const res = await fetch(url.toString(), {
+      method: opts.method || 'GET',
+      headers: opts.body ? {'Content-Type':'application/json'} : undefined,
+      body: opts.body ? JSON.stringify(opts.body) : undefined,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw Object.assign(new Error(data.error || res.statusText), { status: res.status, data });
+    return data;
+  }
+
+  async function loadSundays(){
+    const data = await api('sundays', { params: { year: YEAR } });
+    sundaysMeta = data.sundays;
+  }
+
+  function renderGrid(){
+    const container = $('grid-container');
+    container.innerHTML = '';
+    let currentMonth = '';
+    sundaysMeta.forEach((s) => {
+      if (s.isPast) return;
+      const m = monthOf(s.date);
+      if (m !== currentMonth) {
+        currentMonth = m;
+        const label = document.createElement('div');
+        label.className = 'month-label';
+        label.textContent = m;
+        container.appendChild(label);
+      }
+      const row = document.createElement('div');
+      row.className = 'sunday-row' + (s.locked ? ' locked' : '');
+      const checked = mySelected.has(s.date);
+      row.innerHTML =
+        '<label class="date-label">' +
+          '<input type="checkbox" data-date="' + s.date + '"' + (checked ? ' checked' : '') + (s.locked && checked ? ' disabled title="Locked — within ' + '5' + ' days, contact your scheduler to change"' : '') + '>' +
+          '<span>' + fmtDate(s.date) + (s.locked ? ' <span class="pill pill-amber">locked</span>' : '') + '</span>' +
+        '</label>' +
+        '<span class="count-badge">' + s.count + ' signed up</span>';
+      container.appendChild(row);
+      row.querySelector('input').addEventListener('change', (e) => {
+        if (e.target.checked) mySelected.add(s.date); else mySelected.delete(s.date);
+        updateCount();
+      });
+    });
+    updateCount();
+  }
+
+  function updateCount(){
+    $('cg-count').textContent = mySelected.size + ' picked';
+  }
+
+  function collectSelectedDates(){
+    const boxes = document.querySelectorAll('#grid-container input[type=checkbox]');
+    const dates = [];
+    boxes.forEach((b) => { if (b.checked) dates.push(b.dataset.date); });
+    return dates;
+  }
+
+  $('btn-lookup').addEventListener('click', async () => {
+    const phone = $('phone').value.trim();
+    $('phone-msg').innerHTML = '';
+    if (!phone) return;
+    $('btn-lookup').disabled = true;
+    try {
+      const data = await api('lookup', { params: { phone } });
+      if (!data.configured) {
+        $('phone-msg').innerHTML = '<div class="msg msg-error">Sign-up isn\'t configured yet — check back soon.</div>';
+      } else if (!data.found) {
+        $('phone-msg').innerHTML = '<div class="msg msg-error">We couldn\'t find that number. Double-check it, or ask your scheduler.</div>';
+      } else {
+        caregiver = { id: data.id, name: data.name, market: data.market, phone };
+        $('confirm-text').textContent = 'Is this you: ' + data.name + (data.market ? ' (' + data.market + ')' : '') + '?';
+        hide('view-phone'); show('view-confirm');
+      }
+    } catch (e) {
+      $('phone-msg').innerHTML = '<div class="msg msg-error">' + (e.message || 'Something went wrong') + '</div>';
+    } finally {
+      $('btn-lookup').disabled = false;
+    }
+  });
+
+  $('btn-confirm-no').addEventListener('click', () => {
+    caregiver = null; hide('view-confirm'); show('view-phone');
+  });
+
+  $('btn-confirm-yes').addEventListener('click', async () => {
+    hide('view-confirm');
+    await loadSundays();
+    const mine = await api('mine', { params: { phone: caregiver.phone } });
+    mySelected = new Set(mine.dates || []);
+    $('cg-name').textContent = caregiver.name;
+    $('cg-market').textContent = caregiver.market || '';
+    renderGrid();
+    show('view-grid');
+  });
+
+  $('btn-save').addEventListener('click', async () => {
+    $('save-msg').innerHTML = '';
+    $('btn-save').disabled = true;
+    try {
+      const dates = collectSelectedDates();
+      const data = await api(null, { method: 'POST', body: { phone: caregiver.phone, dates } });
+      mySelected = new Set(data.dates || []);
+      await loadSundays();
+      renderGrid();
+      $('save-msg').innerHTML = '<div class="msg msg-ok">Saved — thank you!</div>';
+    } catch (e) {
+      $('save-msg').innerHTML = '<div class="msg msg-error">' + (e.message || 'Could not save') + '</div>';
+    } finally {
+      $('btn-save').disabled = false;
+    }
+  });
+
+  // ---------- Admin (scheduler) view ----------
+  let adminData = null;
+
+  $('link-admin').addEventListener('click', (e) => {
+    e.preventDefault();
+    hide('view-phone'); hide('view-confirm'); hide('view-grid');
+    show('view-admin-gate');
+  });
+
+  $('btn-admin-go').addEventListener('click', async () => {
+    const pw = $('admin-pw').value;
+    $('admin-msg').innerHTML = '';
+    try {
+      adminData = await api('admin', { params: { gate: pw } });
+      renderAdmin();
+      hide('view-admin-gate'); show('view-admin');
+    } catch (e) {
+      $('admin-msg').innerHTML = '<div class="msg msg-error">' + (e.status === 401 ? 'Wrong password' : (e.message || 'Error')) + '</div>';
+    }
+  });
+
+  function renderAdmin(){
+    $('admin-generated').textContent = 'as of ' + new Date(adminData.generatedAt).toLocaleString();
+    const markets = new Set();
+    adminData.dates.forEach((d) => d.caregivers.forEach((c) => { if (c.market) markets.add(c.market); }));
+    const sel = $('admin-market-filter');
+    sel.innerHTML = '<option value="">All markets</option>' + [...markets].sort().map((m) => '<option value="' + m + '">' + m + '</option>').join('');
+    sel.onchange = () => renderAdminTable(sel.value);
+    renderAdminTable('');
+  }
+
+  function renderAdminTable(marketFilter){
+    const tbody = document.querySelector('#admin-table tbody');
+    tbody.innerHTML = '';
+    adminData.dates.forEach((d) => {
+      const cgs = marketFilter ? d.caregivers.filter((c) => c.market === marketFilter) : d.caregivers;
+      if (!cgs.length) return;
+      const tr = document.createElement('tr');
+      tr.innerHTML =
+        '<td>' + fmtDate(d.date) + (d.locked ? ' <span class="pill pill-amber">locked</span>' : '') + '</td>' +
+        '<td>' + cgs.length + '</td>' +
+        '<td>' + cgs.map((c) => c.name + (c.market ? ' (' + c.market + ')' : '')).join(', ') + '</td>';
+      tbody.appendChild(tr);
+    });
+  }
+
+  $('btn-export-csv').addEventListener('click', () => {
+    if (!adminData) return;
+    const marketFilter = $('admin-market-filter').value;
+    const lines = [['Sunday', 'Caregiver', 'Phone', 'Market'].join(',')];
+    adminData.dates.forEach((d) => {
+      const cgs = marketFilter ? d.caregivers.filter((c) => c.market === marketFilter) : d.caregivers;
+      cgs.forEach((c) => {
+        lines.push([d.date, c.name, c.phone, c.market].map((v) => '"' + String(v || '').replace(/"/g, '""') + '"').join(','));
+      });
+    });
+    const blob = new Blob([lines.join('\n')], { type: 'text/csv' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'sunday-signups-' + YEAR + '.csv';
+    a.click();
+  });
+})();
+</script>

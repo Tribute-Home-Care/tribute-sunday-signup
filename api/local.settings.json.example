@@ -1,0 +1,21 @@
+{
+  "IsEncrypted": false,
+  "Values": {
+    "FUNCTIONS_WORKER_RUNTIME": "node",
+    "AzureWebJobsStorage": "UseDevelopmentStorage=true",
+
+    "VIV_PUBLIC_API_BASE": "https://tribute.mavencare.com/api/v2/public",
+    "VIV_API_KEY": "replace-me",
+    "VIV_CAREGIVERS_REPORT_ID": "6a26ed2032ec28f1d1e5c831",
+    "VIV_CAREGIVER_COL_MAP": "{\"id\":\"b6f7460b474111e6\",\"firstName\":\"0f1e18bb4143dc4b\",\"lastName\":\"e545c2c24e6463d7\",\"phone\":\"589f2376ee2c18af\",\"market\":\"1cd02e5eda30a001\"}",
+
+    "SIGNUPS_TABLE": "SundaySignups",
+    "ADMIN_GATE_PASSWORD": "replace-me",
+
+    "OTP_SECRET": "replace-me-with-a-long-random-string",
+    "OTP_TABLE": "SundayOtpCodes",
+    "TWILIO_ACCOUNT_SID": "replace-me",
+    "TWILIO_AUTH_TOKEN": "replace-me",
+    "TWILIO_MESSAGING_SERVICE_SID": "replace-me"
+  }
+}

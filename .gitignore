@@ -1,0 +1,14 @@
+node_modules/
+*.log
+.DS_Store
+
+# Azure Functions local config (secrets) — committed only as .example
+api/local.settings.json
+.env
+.env.local
+
+# Azurite emulator data
+__azurite__/
+__blobstorage__/
+__queuestorage__/
+*.azurite

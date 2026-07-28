@@ -1,0 +1,21 @@
+{
+  "name": "tribute-sunday-signup-api",
+  "version": "1.0.0",
+  "description": "Azure Functions API for the Tribute Sunday sign-up sheet.",
+  "main": "src/functions/*.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "func start",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@azure/functions": "^4.5.0",
+    "@azure/data-tables": "^13.3.0"
+  },
+  "devDependencies": {
+    "azure-functions-core-tools": "^4.x"
+  }
+}

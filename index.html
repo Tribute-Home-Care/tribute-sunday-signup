@@ -75,6 +75,17 @@
     </div>
   </div>
 
+  <div id="view-code" class="card hidden">
+    <p style="font-size:15px;margin:0 0 6px;">Enter the 6-digit code we texted you.</p>
+    <input id="code" type="tel" inputmode="numeric" maxlength="6" placeholder="123456" autocomplete="one-time-code">
+    <button class="btn btn-primary" id="btn-verify">Verify</button>
+    <div id="code-msg"></div>
+    <div class="row" style="margin-top:10px;">
+      <button class="btn btn-secondary" id="btn-resend">Resend code</button>
+      <button class="btn btn-secondary" id="btn-code-back">Use a different number</button>
+    </div>
+  </div>
+
   <div id="view-grid" class="hidden">
     <div class="card" style="display:flex;justify-content:space-between;align-items:center;">
       <div>
@@ -105,7 +116,7 @@
       <button class="btn btn-secondary" id="btn-export-csv">Export CSV</button>
       <span class="muted" id="admin-generated"></span>
     </div>
-    <div class="card"><table id="admin-table"><thead><tr><th>Sunday</th><th>Signed up</th><th>Caregivers</th></tr></thead><tbody></tbody></table></div>
+    <div class="card" style="overflow-x:auto;"><table id="admin-table"><thead><tr><th>Sunday</th><th>Caregiver</th><th>Market</th><th>Scheduled</th></tr></thead><tbody></tbody></table></div>
   </div>
 </div>
 
@@ -128,18 +139,28 @@
     return d.toLocaleDateString('en-US', { month:'long', year:'numeric', timeZone:'UTC' });
   }
 
-  let caregiver = null; // {id, name, market}
-  let sundaysMeta = [];  // [{date,isPast,locked,count}]
+  let caregiver = null;    // {id, name, market, phone}
+  let sessionToken = '';   // set once a caregiver verifies an SMS code (see otp.js)
+  let sundaysMeta = [];    // [{date,isPast,locked,count}]
   let mySelected = new Set();
+
+  function last10(s){ const d=(s||'').replace(/\D/g,''); return d.length>10?d.slice(-10):d; }
+  function tokenKey(phoneLast10){ return 'sundaySignupToken:' + phoneLast10; }
+  function loadToken(phoneLast10){ try { return localStorage.getItem(tokenKey(phoneLast10)) || ''; } catch { return ''; } }
+  function saveToken(phoneLast10, token){ try { localStorage.setItem(tokenKey(phoneLast10), token); } catch {} }
+  function clearToken(phoneLast10){ try { localStorage.removeItem(tokenKey(phoneLast10)); } catch {} }
 
   async function api(action, opts){
     opts = opts || {};
     const url = new URL(API_BASE + '/sundaySignup', window.location.origin);
     if (action) url.searchParams.set('action', action);
     for (const k in (opts.params || {})) url.searchParams.set(k, opts.params[k]);
+    const headers = {};
+    if (opts.body) headers['Content-Type'] = 'application/json';
+    if (opts.token) headers['Authorization'] = 'Bearer ' + opts.token;
     const res = await fetch(url.toString(), {
       method: opts.method || 'GET',
-      headers: opts.body ? {'Content-Type':'application/json'} : undefined,
+      headers: Object.keys(headers).length ? headers : undefined,
       body: opts.body ? JSON.stringify(opts.body) : undefined,
     });
     const data = await res.json().catch(() => ({}));
@@ -195,12 +216,36 @@
     return dates;
   }
 
+  async function openGrid(mine){
+    mySelected = new Set(mine.dates || []);
+    $('cg-name').textContent = mine.name || caregiver.name;
+    $('cg-market').textContent = mine.market || caregiver.market || '';
+    renderGrid();
+    show('view-grid');
+  }
+
   $('btn-lookup').addEventListener('click', async () => {
     const phone = $('phone').value.trim();
     $('phone-msg').innerHTML = '';
     if (!phone) return;
     $('btn-lookup').disabled = true;
     try {
+      // Fast path: a device that already verified this phone in the last 30
+      // days skips straight past the SMS code.
+      const cached = loadToken(last10(phone));
+      if (cached) {
+        try {
+          await loadSundays();
+          const mine = await api('mine', { token: cached });
+          caregiver = { id: mine.id, name: mine.name, market: mine.market, phone };
+          sessionToken = cached;
+          await openGrid(mine);
+          return;
+        } catch (e) {
+          clearToken(last10(phone)); // expired/invalid — fall through to a fresh verification
+        }
+      }
+
       const data = await api('lookup', { params: { phone } });
       if (!data.configured) {
         $('phone-msg').innerHTML = '<div class="msg msg-error">Sign-up isn\'t configured yet — check back soon.</div>';
@@ -222,15 +267,47 @@
     caregiver = null; hide('view-confirm'); show('view-phone');
   });
 
+  async function sendCode(){
+    $('code-msg').innerHTML = '';
+    try {
+      await api('requestCode', { method: 'POST', body: { phone: caregiver.phone } });
+      $('code-msg').innerHTML = '<div class="msg msg-ok">We texted a 6-digit code to that number.</div>';
+    } catch (e) {
+      $('code-msg').innerHTML = '<div class="msg msg-error">' + (e.message || 'Could not send code') + '</div>';
+    }
+  }
+
   $('btn-confirm-yes').addEventListener('click', async () => {
     hide('view-confirm');
-    await loadSundays();
-    const mine = await api('mine', { params: { phone: caregiver.phone } });
-    mySelected = new Set(mine.dates || []);
-    $('cg-name').textContent = caregiver.name;
-    $('cg-market').textContent = caregiver.market || '';
-    renderGrid();
-    show('view-grid');
+    $('code').value = '';
+    show('view-code');
+    await sendCode();
+  });
+
+  $('btn-resend').addEventListener('click', sendCode);
+
+  $('btn-code-back').addEventListener('click', () => {
+    hide('view-code'); caregiver = null; show('view-phone');
+  });
+
+  $('btn-verify').addEventListener('click', async () => {
+    const code = $('code').value.trim();
+    $('code-msg').innerHTML = '';
+    if (!code) return;
+    $('btn-verify').disabled = true;
+    try {
+      const v = await api('verifyCode', { method: 'POST', body: { phone: caregiver.phone, code } });
+      sessionToken = v.token;
+      saveToken(last10(caregiver.phone), sessionToken);
+      hide('view-code');
+      await loadSundays();
+      const mine = await api('mine', { token: sessionToken });
+      await openGrid(mine);
+    } catch (e) {
+      $('code-msg').innerHTML = '<div class="msg msg-error">' + (e.message || 'Incorrect code') + '</div>';
+    } finally {
+      $('btn-verify').disabled = false;
+    }
   });
 
   $('btn-save').addEventListener('click', async () => {
@@ -238,7 +315,7 @@
     $('btn-save').disabled = true;
     try {
       const dates = collectSelectedDates();
-      const data = await api(null, { method: 'POST', body: { phone: caregiver.phone, dates } });
+      const data = await api(null, { method: 'POST', body: { dates }, token: sessionToken });
       mySelected = new Set(data.dates || []);
       await loadSundays();
       renderGrid();
@@ -286,24 +363,40 @@
     tbody.innerHTML = '';
     adminData.dates.forEach((d) => {
       const cgs = marketFilter ? d.caregivers.filter((c) => c.market === marketFilter) : d.caregivers;
-      if (!cgs.length) return;
-      const tr = document.createElement('tr');
-      tr.innerHTML =
-        '<td>' + fmtDate(d.date) + (d.locked ? ' <span class="pill pill-amber">locked</span>' : '') + '</td>' +
-        '<td>' + cgs.length + '</td>' +
-        '<td>' + cgs.map((c) => c.name + (c.market ? ' (' + c.market + ')' : '')).join(', ') + '</td>';
-      tbody.appendChild(tr);
+      cgs.forEach((c) => {
+        const tr = document.createElement('tr');
+        const btnClass = c.scheduled ? 'pill pill-teal' : 'pill pill-amber';
+        const btnLabel = c.scheduled ? 'Scheduled ✓' : 'Mark scheduled';
+        tr.innerHTML =
+          '<td>' + fmtDate(d.date) + (d.locked ? ' <span class="pill pill-amber">locked</span>' : '') + '</td>' +
+          '<td>' + c.name + '</td>' +
+          '<td>' + (c.market || '') + '</td>' +
+          '<td><button class="btn-scheduled ' + btnClass + '" style="border:none;cursor:pointer;" data-date="' + d.date + '" data-caregiver="' + c.caregiverId + '">' + btnLabel + '</button></td>';
+        tbody.appendChild(tr);
+        tr.querySelector('.btn-scheduled').addEventListener('click', async (e) => {
+          const btn = e.target;
+          const next = !c.scheduled;
+          btn.disabled = true;
+          try {
+            await api('markScheduled', { method: 'POST', body: { gate: $('admin-pw').value, caregiverId: c.caregiverId, date: d.date, scheduled: next } });
+            c.scheduled = next;
+            renderAdminTable($('admin-market-filter').value);
+          } catch (err) {
+            btn.disabled = false;
+          }
+        });
+      });
     });
   }
 
   $('btn-export-csv').addEventListener('click', () => {
     if (!adminData) return;
     const marketFilter = $('admin-market-filter').value;
-    const lines = [['Sunday', 'Caregiver', 'Phone', 'Market'].join(',')];
+    const lines = [['Sunday', 'Caregiver', 'Phone', 'Market', 'Scheduled'].join(',')];
     adminData.dates.forEach((d) => {
       const cgs = marketFilter ? d.caregivers.filter((c) => c.market === marketFilter) : d.caregivers;
       cgs.forEach((c) => {
-        lines.push([d.date, c.name, c.phone, c.market].map((v) => '"' + String(v || '').replace(/"/g, '""') + '"').join(','));
+        lines.push([d.date, c.name, c.phone, c.market, c.scheduled ? 'Yes' : 'No'].map((v) => '"' + String(v || '').replace(/"/g, '""') + '"').join(','));
       });
     });
     const blob = new Blob([lines.join('\n')], { type: 'text/csv' });

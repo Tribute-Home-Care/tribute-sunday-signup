@@ -24,6 +24,7 @@ const RESEND_COOLDOWN_MS = 45 * 1000;        // min gap between sends to the sam
 const SEND_WINDOW_MS = 15 * 60 * 1000;       // rolling window for the send-count cap
 const MAX_SENDS_PER_WINDOW = 5;              // codes per phone per window
 const MAX_VERIFY_ATTEMPTS = 5;               // wrong codes before the code is invalidated
+const MAX_CLAIM_RETRIES = 8;                // re-reads when a parallel guess wins the attempt slot
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 
 let _client = null;
@@ -126,28 +127,46 @@ async function requestCode(caregiver) {
   return { ok: true };
 }
 
-/** Verify a code for a phone (last-10 digits), returning a session token on success. */
+/**
+ * Verify a code for a phone (last-10 digits), returning a session token on success.
+ *
+ * Every guess must first CLAIM one of the MAX_VERIFY_ATTEMPTS slots, and the
+ * claim is a conditional write on the row's ETag. Two requests that read the
+ * same row cannot both claim from it: one gets 412, re-reads, and tries again.
+ * Only a request holding a claim compares its code, so the cap holds however
+ * many guesses arrive at once. (It used to read the count, compare, then write
+ * count + 1 unconditionally, so parallel guesses all saw 0.)
+ */
 async function verifyCode(phoneLast10, code) {
   await ensureTable();
   const pk = safeKey(phoneLast10);
-  let row = null;
-  try { row = await client().getEntity(pk, 'code'); } catch (e) { if (e.statusCode !== 404) throw e; }
-  if (!row) return { ok: false, error: 'No code was requested for that number. Request a new one.' };
-  if (new Date(row.expiresAt).getTime() < Date.now()) {
-    await client().deleteEntity(pk, 'code').catch(() => {});
-    return { ok: false, error: 'That code expired. Request a new one.' };
+  for (let tries = 0; tries < MAX_CLAIM_RETRIES; tries++) {
+    let row = null;
+    try { row = await client().getEntity(pk, 'code'); } catch (e) { if (e.statusCode !== 404) throw e; }
+    if (!row) return { ok: false, error: 'No code was requested for that number. Request a new one.' };
+    if (new Date(row.expiresAt).getTime() < Date.now()) {
+      await client().deleteEntity(pk, 'code').catch(() => {});
+      return { ok: false, error: 'That code expired. Request a new one.' };
+    }
+    if ((row.attempts || 0) >= MAX_VERIFY_ATTEMPTS) {
+      await client().deleteEntity(pk, 'code').catch(() => {});
+      return { ok: false, error: 'Too many incorrect attempts. Request a new code.' };
+    }
+    try {
+      await client().updateEntity(
+        { partitionKey: pk, rowKey: 'code', attempts: (row.attempts || 0) + 1 }, 'Merge', { etag: row.etag });
+    } catch (e) {
+      if (e.statusCode === 412) continue;   // someone else claimed from this read; look again
+      if (e.statusCode === 404) return { ok: false, error: 'No code was requested for that number. Request a new one.' };
+      throw e;
+    }
+    const actual = hmac(pk + '.' + String(code || '').trim());
+    if (!timingSafeEq(row.codeHash, actual)) return { ok: false, error: 'Incorrect code.' };
+    await client().deleteEntity(pk, 'code').catch(() => {}); // single use
+    return { ok: true, caregiverId: row.caregiverId, token: issueSession(row.caregiverId) };
   }
-  if ((row.attempts || 0) >= MAX_VERIFY_ATTEMPTS) {
-    await client().deleteEntity(pk, 'code').catch(() => {});
-    return { ok: false, error: 'Too many incorrect attempts. Request a new code.' };
-  }
-  const actual = hmac(pk + '.' + String(code || '').trim());
-  if (!timingSafeEq(row.codeHash, actual)) {
-    await client().updateEntity({ partitionKey: pk, rowKey: 'code', attempts: (row.attempts || 0) + 1 }, 'Merge');
-    return { ok: false, error: 'Incorrect code.' };
-  }
-  await client().deleteEntity(pk, 'code').catch(() => {}); // single use
-  return { ok: true, caregiverId: row.caregiverId, token: issueSession(row.caregiverId) };
+  // Could not get a clean claim: fail closed rather than compare unclaimed.
+  return { ok: false, error: 'Too many attempts at once. Wait a moment and try again.' };
 }
 
 function issueSession(caregiverId) {

@@ -66,6 +66,14 @@ function isLocked(dateStr) {
   return daysOut < LOCK_DAYS;
 }
 
+/** A real calendar date, written YYYY-MM-DD, that falls on a Sunday. */
+function isValidSunday(dateStr) {
+  if (typeof dateStr !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return false;
+  const d = new Date(dateStr + 'T00:00:00Z');
+  if (Number.isNaN(d.getTime()) || fmt(d) !== dateStr) return false;   // e.g. 2027-02-30
+  return d.getUTCDay() === 0;
+}
+
 function isPast(dateStr) {
   const today = new Date();
   today.setUTCHours(0, 0, 0, 0);
@@ -149,7 +157,13 @@ async function handleSave(request) {
 
   const existing = await store.listByCaregiver(cg.id);
   const existingDates = new Set(existing.map((r) => r.date));
-  const submitted = new Set(body.dates.filter((d) => typeof d === 'string' && !isPast(d)));
+  // Every entry must be a real Sunday. isPast() alone let junk through
+  // (an unparseable date is never "past"), and it was stored as a sign-up.
+  const invalid = body.dates.filter((d) => !isValidSunday(d));
+  if (invalid.length) {
+    return json(400, { error: 'Every date must be a Sunday in YYYY-MM-DD format. Nothing was saved.' });
+  }
+  const submitted = new Set(body.dates.filter((d) => !isPast(d)));
 
   // Can't remove a locked (imminent) Sunday just by omitting it from the submission.
   for (const d of existingDates) {
